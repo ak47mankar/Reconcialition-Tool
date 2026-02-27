@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Data Reconciliation Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+    <script type="module" src="https://unpkg.com/lucide-static@latest/dist/lucide.js"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+    <div class="max-w-6xl mx-auto px-4 py-10 space-y-8">
+        <header class="text-center space-y-2">
+            <h1 class="text-3xl font-bold tracking-tight">Data Reconciliation Tool</h1>
+            <p class="text-gray-400 text-sm">100% Client-Side &amp; Secure. No data ever leaves your computer.</p>
+        </header>
+
+        <div id="messageBar" class="hidden rounded-2xl border px-4 py-3 text-sm font-medium"></div>
+
+        <section class="bg-gray-800/40 border border-gray-700 rounded-3xl p-6 space-y-6">
+            <div class="flex items-center gap-3">
+                <div class="p-2 rounded-full bg-emerald-500/20 text-emerald-300">
+                    <i data-lucide="upload"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-semibold">1. Load Your Datasets</h2>
+                    <p class="text-gray-400 text-sm">Upload two CSV or Excel files to begin the reconciliation process.</p>
+                </div>
+            </div>
+            <div class="grid gap-6 md:grid-cols-2">
+                <div class="space-y-3">
+                    <h3 class="text-lg font-semibold">Dataset A (Source 1)</h3>
+                    <label class="border-2 border-dashed border-gray-600 hover:border-emerald-400 transition rounded-2xl p-6 flex flex-col items-center text-center cursor-pointer bg-gray-900/40" data-drop-zone="A">
+                        <span class="text-sm text-gray-400">Click to browse or drop a CSV / Excel</span>
+                        <span class="text-xs text-gray-500">Accepted: .csv or .xlsx</span>
+                        <input type="file" id="fileA" accept=".csv,.xlsx,.xls" class="hidden" />
+                    </label>
+                    <div id="summaryA" class="bg-gray-900/40 border border-gray-700 rounded-2xl p-4 text-sm text-gray-300">
+                        <p class="text-gray-400">No file loaded yet.</p>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <h3 class="text-lg font-semibold">Dataset B (Source 2)</h3>
+                    <label class="border-2 border-dashed border-gray-600 hover:border-sky-400 transition rounded-2xl p-6 flex flex-col items-center text-center cursor-pointer bg-gray-900/40" data-drop-zone="B">
+                        <span class="text-sm text-gray-400">Click to browse or drop a CSV / Excel</span>
+                        <span class="text-xs text-gray-500">Accepted: .csv or .xlsx</span>
+                        <input type="file" id="fileB" accept=".csv,.xlsx,.xls" class="hidden" />
+                    </label>
+                    <div id="summaryB" class="bg-gray-900/40 border border-gray-700 rounded-2xl p-4 text-sm text-gray-300">
+                        <p class="text-gray-400">No file loaded yet.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="configSection" class="hidden bg-gray-800/40 border border-gray-700 rounded-3xl p-6 space-y-6">
+            <div class="flex items-center gap-3">
+                <div class="p-2 rounded-full bg-amber-500/20 text-amber-300">
+                    <i data-lucide="settings"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-semibold">2. Configure Matching</h2>
+                    <p class="text-gray-400 text-sm">Align attributes and pick reconciliation keys.</p>
+                </div>
+            </div>
+            <div id="autoMappingNotice" class="hidden bg-emerald-500/10 text-emerald-200 border border-emerald-500/40 rounded-2xl p-4 text-sm"></div>
+            <div id="mappingContainer" class="hidden space-y-3">
+                <div>
+                    <h3 class="font-semibold">Map Attributes</h3>
+                    <p class="text-gray-400 text-sm">Headers don't match perfectly. Map Dataset A fields to Dataset B equivalents or mark as N/A to ignore.</p>
+                </div>
+                <div class="overflow-auto border border-gray-700 rounded-2xl">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-gray-900/60 text-gray-400 uppercase text-xs tracking-wide">
+                            <tr>
+                                <th class="text-left px-4 py-3">Dataset A Header</th>
+                                <th class="text-left px-4 py-3">Maps To</th>
+                                <th class="text-left px-4 py-3">Dataset B Header</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mappingTable" class="divide-y divide-gray-800"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div id="reconKeyContainer" class="space-y-2">
+                <h3 class="font-semibold">Select Reconciliation Key(s)</h3>
+                <p class="text-gray-400 text-sm">Choose one or more columns to match rows on (e.g., ID, Email).</p>
+                <div id="reconKeyOptions" class="flex flex-wrap gap-3"></div>
+                <p class="text-xs text-gray-500">At least one key is required to run the reconciliation.</p>
+            </div>
+        </section>
+
+        <div class="text-center">
+            <button id="runButton" disabled class="px-10 py-4 rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 font-semibold text-white shadow-lg shadow-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                Run Reconciliation
+            </button>
+            <p id="runHelperText" class="text-xs text-gray-500 mt-2">Upload both datasets and select at least one key to enable the button.</p>
+        </div>
+
+        <section id="resultsSection" class="hidden space-y-6">
+            <div class="flex items-center gap-3">
+                <div class="p-2 rounded-full bg-sky-500/20 text-sky-300">
+                    <i data-lucide="bar-chart-3"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-semibold">3. Results Dashboard</h2>
+                    <p class="text-gray-400 text-sm">Explore matches, breaks, and exclusives. Export any view as CSV.</p>
+                </div>
+            </div>
+            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4" id="statsGrid">
+                <div class="bg-gray-800/60 border border-gray-700 rounded-2xl p-4 space-y-1">
+                    <div class="flex items-center justify-between text-gray-400 text-sm">
+                        <span>Perfect Matches</span>
+                        <i data-lucide="check-circle-2" class="text-emerald-400"></i>
+                    </div>
+                    <p id="statPerfect" class="text-3xl font-bold text-emerald-400">0</p>
+                </div>
+                <div class="bg-gray-800/60 border border-gray-700 rounded-2xl p-4 space-y-1">
+                    <div class="flex items-center justify-between text-gray-400 text-sm">
+                        <span>Matches with Breaks</span>
+                        <i data-lucide="alert-triangle" class="text-amber-400"></i>
+                    </div>
+                    <p id="statBreaks" class="text-3xl font-bold text-amber-400">0</p>
+                </div>
+                <div class="bg-gray-800/60 border border-gray-700 rounded-2xl p-4 space-y-1">
+                    <div class="flex items-center justify-between text-gray-400 text-sm">
+                        <span>In Dataset A Only</span>
+                        <i data-lucide="minus-circle" class="text-rose-400"></i>
+                    </div>
+                    <p id="statAOnly" class="text-3xl font-bold text-rose-400">0</p>
+                </div>
+                <div class="bg-gray-800/60 border border-gray-700 rounded-2xl p-4 space-y-1">
+                    <div class="flex items-center justify-between text-gray-400 text-sm">
+                        <span>In Dataset B Only</span>
+                        <i data-lucide="minus-circle" class="text-rose-400"></i>
+                    </div>
+                    <p id="statBOnly" class="text-3xl font-bold text-rose-400">0</p>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div class="flex flex-wrap gap-2" id="exportButtons">
+                    <button data-export="perfect" class="px-4 py-2 rounded-full border border-gray-600 text-sm hover:border-emerald-400">Export Perfect Matches</button>
+                    <button data-export="breaks" class="px-4 py-2 rounded-full border border-gray-600 text-sm hover:border-amber-400">Export Matches with Breaks</button>
+                    <button data-export="aOnly" class="px-4 py-2 rounded-full border border-gray-600 text-sm hover:border-rose-400">Export A-Only</button>
+                    <button data-export="bOnly" class="px-4 py-2 rounded-full border border-gray-600 text-sm hover:border-rose-400">Export B-Only</button>
+                    <button id="exportExcel" class="px-4 py-2 rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 text-sm font-semibold text-white shadow-md shadow-emerald-500/30">Export Excel Report</button>
+                </div>
+                <div class="flex flex-wrap gap-2" id="tabButtons">
+                    <button data-tab="breaks" class="tab-button px-4 py-2 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40">Matches with Breaks</button>
+                    <button data-tab="perfect" class="tab-button px-4 py-2 rounded-full border border-gray-600">Perfect Matches</button>
+                    <button data-tab="aOnly" class="tab-button px-4 py-2 rounded-full border border-gray-600">In Dataset A Only</button>
+                    <button data-tab="bOnly" class="tab-button px-4 py-2 rounded-full border border-gray-600">In Dataset B Only</button>
+                </div>
+            </div>
+
+            <div id="resultsTableContainer" class="bg-gray-800/40 border border-gray-700 rounded-3xl p-4 text-sm">
+                <p class="text-gray-400">Run reconciliation to see detailed results.</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const WORKBOOK_EXTENSIONS = ['xlsx', 'xls', 'xlsm', 'xlsb'];
+
+            // Numeric tolerance: values are treated as matching when |valA - valB| <= NUMERIC_TOLERANCE
+            const NUMERIC_TOLERANCE = 1;
+
+            const state = {
+                datasetA: null,
+                datasetB: null,
+                mapping: {},
+                needsMapping: false,
+                reconKeys: [],
+                results: null,
+                activeTab: 'breaks'
+            };
+
+            const elements = {
+                fileA: document.getElementById('fileA'),
+                fileB: document.getElementById('fileB'),
+                summaryA: document.getElementById('summaryA'),
+                summaryB: document.getElementById('summaryB'),
+                configSection: document.getElementById('configSection'),
+                mappingContainer: document.getElementById('mappingContainer'),
+                mappingTable: document.getElementById('mappingTable'),
+                autoMappingNotice: document.getElementById('autoMappingNotice'),
+                reconKeyOptions: document.getElementById('reconKeyOptions'),
+                runButton: document.getElementById('runButton'),
+                runHelperText: document.getElementById('runHelperText'),
+                resultsSection: document.getElementById('resultsSection'),
+                resultsTableContainer: document.getElementById('resultsTableContainer'),
+                statPerfect: document.getElementById('statPerfect'),
+                statBreaks: document.getElementById('statBreaks'),
+                statAOnly: document.getElementById('statAOnly'),
+                statBOnly: document.getElementById('statBOnly'),
+                messageBar: document.getElementById('messageBar'),
+                exportExcelBtn: document.getElementById('exportExcel')
+            };
+
+            let messageTimeout = null;
+
+            const tabButtons = Array.from(document.querySelectorAll('[data-tab]'));
+            const exportButtons = Array.from(document.querySelectorAll('[data-export]'));
+
+            elements.fileA.addEventListener('change', (event) => handleFile(event.target.files[0], 'A'));
+            elements.fileB.addEventListener('change', (event) => handleFile(event.target.files[0], 'B'));
+
+            exportButtons.forEach((button) => {
+                button.addEventListener('click', () => exportResults(button.dataset.export));
+            });
+            elements.exportExcelBtn.addEventListener('click', exportExcelReport);
+
+            tabButtons.forEach((button) => {
+                button.addEventListener('click', () => {
+                    state.activeTab = button.dataset.tab;
+                    updateTabStyles();
+                    renderResultsTable();
+                });
+            });
+
+            document.querySelectorAll('[data-drop-zone]').forEach((zone) => {
+                zone.addEventListener('dragover', (event) => {
+                    event.preventDefault();
+                    zone.classList.add('border-emerald-400');
+                });
+                zone.addEventListener('dragleave', () => zone.classList.remove('border-emerald-400'));
+                zone.addEventListener('drop', (event) => {
+                    event.preventDefault();
+                    zone.classList.remove('border-emerald-400');
+                    const file = event.dataTransfer?.files?.[0];
+                    if (!file) {
+                        showMessage('Please drop a CSV or Excel file.', 'error');
+                        return;
+                    }
+                    if (zone.dataset.dropZone === 'A') {
+                        elements.fileA.files = event.dataTransfer.files;
+                        handleFile(file, 'A');
+                    } else {
+                        elements.fileB.files = event.dataTransfer.files;
+                        handleFile(file, 'B');
+                    }
+                });
+            });
+
+            elements.runButton.addEventListener('click', () => {
+                if (elements.runButton.disabled) return;
+                runReconciliation();
+            });
+
+            function handleFile(file, type) {
+                if (!file) return;
+                const extension = getExtension(file.name);
+                if (extension === 'csv') {
+                    parseCsvFile(file, type);
+                    return;
+                }
+                if (WORKBOOK_EXTENSIONS.includes(extension)) {
+                    parseWorkbookFile(file, type);
+                    return;
+                }
+                showMessage('Unsupported file type. Please select a CSV or Excel workbook.', 'error');
+            }
+
+            function getExtension(filename = '') {
+                const fragments = filename.split('.');
+                return fragments.length > 1 ? fragments.pop().toLowerCase() : '';
+            }
+
+            function parseCsvFile(file, type) {
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (results) => {
+                        if (results.errors && results.errors.length) {
+                            showMessage(`Parsing error in ${type === 'A' ? 'Dataset A' : 'Dataset B'}: ${results.errors[0].message}`, 'error');
+                            return;
+                        }
+                        const cleanedRows = (results.data || []).filter((row) =>
+                            Object.values(row).some((value) => value !== null && value !== '')
+                        );
+                        if (!cleanedRows.length) {
+                            showMessage('Uploaded file appears to be empty or has no readable rows.', 'warning');
+                            return;
+                        }
+                        const headers = results.meta?.fields || Object.keys(cleanedRows[0]);
+                        const dataset = {
+                            name: file.name,
+                            rows: cleanedRows,
+                            headers,
+                            fileType: 'csv'
+                        };
+                        assignDataset(type, dataset);
+                        showMessage(`${file.name} loaded successfully.`, 'success');
+                    },
+                    error: (err) => {
+                        showMessage(`Unable to parse file: ${err.message}`, 'error');
+                    }
+                });
+            }
+
+            function parseWorkbookFile(file, type) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const workbook = XLSX.read(event.target.result, { type: 'array' });
+                        const dataset = {
+                            name: file.name,
+                            rows: [],
+                            headers: [],
+                            workbook,
+                            sheets: workbook.SheetNames,
+                            selectedSheet: null,
+                            fileType: 'excel'
+                        };
+                        assignDataset(type, dataset);
+                        showMessage(`Workbook loaded. Select the worksheet you want to reconcile.`, 'info');
+                    } catch (error) {
+                        console.error(error);
+                        showMessage('Unable to open workbook. Please ensure the file is not password protected.', 'error');
+                    }
+                };
+                reader.onerror = () => showMessage('Unexpected error while reading the workbook.', 'error');
+                reader.readAsArrayBuffer(file);
+            }
+
+            function assignDataset(type, dataset) {
+                if (type === 'A') {
+                    state.datasetA = dataset;
+                    renderSummary(elements.summaryA, dataset, 'A');
+                } else {
+                    state.datasetB = dataset;
+                    renderSummary(elements.summaryB, dataset, 'B');
+                }
+                state.reconKeys = [];
+                state.results = null;
+                state.activeTab = 'breaks';
+                elements.resultsSection.classList.add('hidden');
+                updateTabStyles();
+                refreshConfiguration();
+            }
+
+            function handleSheetSelection(type, sheetName) {
+                const dataset = type === 'A' ? state.datasetA : state.datasetB;
+                if (!dataset || !dataset.workbook) return;
+
+                if (!sheetName) {
+                    dataset.rows = [];
+                    dataset.headers = [];
+                    dataset.selectedSheet = null;
+                    renderSummary(type === 'A' ? elements.summaryA : elements.summaryB, dataset, type);
+                    refreshConfiguration();
+                    return;
+                }
+
+                const sheet = dataset.workbook.Sheets[sheetName];
+                const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                if (!rows.length) {
+                    showMessage('Selected worksheet is empty.', 'warning');
+                    dataset.rows = [];
+                    dataset.headers = [];
+                    dataset.selectedSheet = sheetName;
+                    renderSummary(type === 'A' ? elements.summaryA : elements.summaryB, dataset, type);
+                    refreshConfiguration();
+                    return;
+                }
+                dataset.rows = rows;
+                dataset.headers = Object.keys(rows[0]);
+                dataset.selectedSheet = sheetName;
+                renderSummary(type === 'A' ? elements.summaryA : elements.summaryB, dataset, type);
+                showMessage(`Using worksheet "${sheetName}" for Dataset ${type}.`, 'success');
+                refreshConfiguration();
+            }
+
+            function renderSummary(target, dataset, type) {
+                if (!dataset) {
+                    target.innerHTML = '<p class="text-gray-400">No file loaded yet.</p>';
+                    return;
+                }
+                const ready = isDatasetReady(dataset);
+                const headerBadges = ready
+                    ? dataset.headers.map(
+                          (header) => `<span class="px-2 py-1 rounded-full bg-gray-800 border border-gray-700 text-xs">${header}</span>`
+                      ).join('')
+                    : '<span class="text-xs text-gray-500">Select a worksheet to view headers.</span>';
+
+                const sheetSelector = dataset.sheets?.length
+                    ? `<label class="block text-left text-xs text-gray-400 mt-4">
+                            Choose worksheet
+                            <select data-sheet-select="${type}" class="mt-1 bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 w-full">
+                                <option value="">-- Select a tab --</option>
+                                ${dataset.sheets
+                                    .map(
+                                        (sheet) =>
+                                            `<option value="${sheet}" ${dataset.selectedSheet === sheet ? 'selected' : ''}>${sheet}</option>`
+                                    )
+                                    .join('')}
+                            </select>
+                        </label>`
+                    : '';
+
+                target.innerHTML = `
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="file-text" class="text-sky-300"></i>
+                            <div>
+                                <p class="font-semibold text-white">${dataset.name}</p>
+                                ${
+                                    dataset.selectedSheet
+                                        ? `<p class="text-xs text-gray-400">Worksheet: ${dataset.selectedSheet}</p>`
+                                        : ''
+                                }
+                            </div>
+                        </div>
+                        <p class="text-sm text-gray-400">
+                            Total Rows:
+                            <span class="text-white font-semibold">${ready ? dataset.rows.length : 0}</span>
+                        </p>
+                        <div class="flex flex-wrap gap-2 text-xs">${headerBadges}</div>
+                        ${sheetSelector}
+                    </div>`;
+
+                if (sheetSelector) {
+                    const select = target.querySelector(`[data-sheet-select="${type}"]`);
+                    if (select) {
+                        select.addEventListener('change', (event) => handleSheetSelection(type, event.target.value));
+                    }
+                }
+
+                refreshIcons();
+            }
+
+            function refreshConfiguration() {
+                if (!datasetsReady()) {
+                    elements.configSection.classList.add('hidden');
+                    updateRunButtonState();
+                    return;
+                }
+
+                elements.configSection.classList.remove('hidden');
+                buildMappingDefaults();
+                renderMappingUI();
+                renderReconKeyOptions();
+                updateRunButtonState();
+                refreshIcons();
+            }
+
+            function isDatasetReady(dataset) {
+                return dataset && Array.isArray(dataset.rows) && dataset.rows.length > 0;
+            }
+
+            function datasetsReady() {
+                return isDatasetReady(state.datasetA) && isDatasetReady(state.datasetB);
+            }
+
+            function buildMappingDefaults() {
+                if (!datasetsReady()) return;
+                const headersA = state.datasetA.headers || [];
+                const headersB = state.datasetB.headers || [];
+                state.needsMapping = !arraysEqual(headersA, headersB);
+                const newMapping = {};
+                headersA.forEach((header) => {
+                    if (headersB.includes(header)) {
+                        newMapping[header] = header;
+                    } else {
+                        newMapping[header] = 'NA';
+                    }
+                });
+                Object.keys(state.mapping).forEach((header) => {
+                    if (newMapping[header] !== undefined && state.mapping[header] !== undefined) {
+                        newMapping[header] = state.mapping[header];
+                    }
+                });
+                state.mapping = newMapping;
+                pruneInvalidReconKeys();
+            }
+
+            function renderMappingUI() {
+                if (!state.datasetA || !state.datasetB) return;
+                if (!state.needsMapping) {
+                    elements.mappingContainer.classList.add('hidden');
+                    elements.autoMappingNotice.classList.remove('hidden');
+                    elements.autoMappingNotice.textContent =
+                        'Headers aligned automatically. You can move directly to selecting reconciliation keys.';
+                    return;
+                }
+                elements.autoMappingNotice.classList.add('hidden');
+                elements.mappingContainer.classList.remove('hidden');
+                elements.mappingTable.innerHTML = state.datasetA.headers
+                    .map((header) => {
+                        const options = [`<option value="NA" ${state.mapping[header] === 'NA' ? 'selected' : ''}>N/A (Ignore)</option>`]
+                            .concat(
+                                state.datasetB.headers.map(
+                                    (headerB) =>
+                                        `<option value="${headerB}" ${state.mapping[header] === headerB ? 'selected' : ''}>${headerB}</option>`
+                                )
+                            )
+                            .join('');
+                        return `
+                            <tr>
+                                <td class="px-4 py-3 font-semibold">${header}</td>
+                                <td class="px-4 py-3 text-gray-400">→</td>
+                                <td class="px-4 py-3">
+                                    <select data-map="${header}" class="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 w-full">${options}</select>
+                                </td>
+                            </tr>`;
+                    })
+                    .join('');
+                Array.from(document.querySelectorAll('[data-map]')).forEach((select) => {
+                    select.addEventListener('change', (event) => {
+                        state.mapping[event.target.dataset.map] = event.target.value;
+                        pruneInvalidReconKeys();
+                        renderReconKeyOptions();
+                        updateRunButtonState();
+                    });
+                });
+            }
+
+            function renderReconKeyOptions() {
+                const effectiveHeaders = getEffectiveHeaders();
+                if (!effectiveHeaders.length) {
+                    elements.reconKeyOptions.innerHTML =
+                        '<p class="text-rose-300">No shared attributes available. Map at least one attribute to continue.</p>';
+                    state.reconKeys = [];
+                    return;
+                }
+                elements.reconKeyOptions.innerHTML = effectiveHeaders
+                    .map((header) => {
+                        const checked = state.reconKeys.includes(header) ? 'checked' : '';
+                        return `
+                            <label class="flex items-center gap-2 px-3 py-2 rounded-full border ${checked ? 'border-emerald-400 bg-emerald-500/10' : 'border-gray-600'} cursor-pointer">
+                                <input type="checkbox" value="${header}" class="accent-emerald-500" ${checked} />
+                                <span class="text-sm">${header}</span>
+                            </label>`;
+                    })
+                    .join('');
+                Array.from(elements.reconKeyOptions.querySelectorAll('input[type="checkbox"]')).forEach((checkbox) => {
+                    checkbox.addEventListener('change', (event) => {
+                        if (event.target.checked) {
+                            if (!state.reconKeys.includes(event.target.value)) {
+                                state.reconKeys.push(event.target.value);
+                            }
+                        } else {
+                            state.reconKeys = state.reconKeys.filter((key) => key !== event.target.value);
+                        }
+                        updateRunButtonState();
+                    });
+                });
+            }
+
+            function pruneInvalidReconKeys() {
+                const effectiveHeaders = getEffectiveHeaders();
+                state.reconKeys = state.reconKeys.filter((key) => effectiveHeaders.includes(key));
+            }
+
+            function getEffectiveHeaders() {
+                return Object.keys(state.mapping).filter((header) => {
+                    const mappedValue = state.mapping[header];
+                    return mappedValue && mappedValue !== 'NA';
+                });
+            }
+
+            function updateRunButtonState() {
+                const ready = Boolean(datasetsReady() && state.reconKeys.length);
+                elements.runButton.disabled = !ready;
+                elements.runHelperText.textContent = ready
+                    ? 'Ready to reconcile. Click the button to generate results.'
+                    : 'Upload both datasets (including worksheet selections) and pick at least one key to enable the button.';
+            }
+
+            function arraysEqual(a = [], b = []) {
+                if (a.length !== b.length) return false;
+                return a.every((value, index) => value === b[index]);
+            }
+
+            /**
+             * Returns true when both values are valid numbers and their absolute
+             * difference is within NUMERIC_TOLERANCE (±1).
+             * Non-numeric values always return false so string comparison applies.
+             */
+            function isWithinTolerance(valA, valB) {
+                const numA = parseFloat(valA);
+                const numB = parseFloat(valB);
+                if (isNaN(numA) || isNaN(numB)) return false;
+                // Ensure the full string is a number (reject "123abc")
+                if (String(valA).trim() === '' || String(valB).trim() === '') return false;
+                if (isNaN(Number(String(valA).trim())) || isNaN(Number(String(valB).trim()))) return false;
+                return Math.abs(numA - numB) <= NUMERIC_TOLERANCE;
+            }
+
+            function runReconciliation() {
+                try {
+                    if (!state.reconKeys.length) {
+                        showMessage('Select at least one reconciliation key.', 'warning');
+                        return;
+                    }
+                    const normA = normalizeRows(state.datasetA.rows, 'A');
+                    const normB = normalizeRows(state.datasetB.rows, 'B');
+                    const { perfectMatches, matchesWithBreaks, inAOnly, inBOnly } = reconcile(normA, normB);
+                    state.results = { perfectMatches, matchesWithBreaks, inAOnly, inBOnly };
+                    updateStats();
+                    elements.resultsSection.classList.remove('hidden');
+                    renderResultsTable();
+                    updateTabStyles();
+                    showMessage('Reconciliation completed.', 'success');
+                } catch (error) {
+                    console.error(error);
+                    showMessage('Something went wrong while reconciling. Please double-check your mappings.', 'error');
+                }
+            }
+
+            function normalizeRows(rows, type) {
+                const effectiveHeaders = getEffectiveHeaders();
+                return rows.map((row) => {
+                    const normalized = {};
+                    effectiveHeaders.forEach((header) => {
+                        if (type === 'A') {
+                            normalized[header] = sanitizeValue(row[header]);
+                        } else {
+                            const mappedHeader = state.mapping[header];
+                            normalized[header] = sanitizeValue(row[mappedHeader]);
+                        }
+                    });
+                    return normalized;
+                });
+            }
+
+            function sanitizeValue(value) {
+                if (value === null || value === undefined) return '';
+                return String(value).trim();
+            }
+
+            function reconcile(normA, normB) {
+                const mapB = new Map();
+                const perfectMatches = [];
+                const matchesWithBreaks = [];
+                const inAOnly = [];
+
+                normB.forEach((row) => {
+                    const key = buildCompositeKey(row);
+                    mapB.set(key, row);
+                });
+
+                normA.forEach((rowA) => {
+                    const key = buildCompositeKey(rowA);
+                    if (!mapB.has(key)) {
+                        inAOnly.push(rowA);
+                        return;
+                    }
+                    const rowB = mapB.get(key);
+                    let hasBreak = false;
+                    const breakDetails = [];
+                    for (const attribute of getComparableAttributes()) {
+                        const valA = rowA[attribute];
+                        const valB = rowB[attribute];
+                        // Values match exactly, or are numeric and within ±1 tolerance
+                        if (valA !== valB && !isWithinTolerance(valA, valB)) {
+                            hasBreak = true;
+                            breakDetails.push({ attribute, valA, valB });
+                        }
+                    }
+                    if (hasBreak) {
+                        matchesWithBreaks.push({ key, rowA, rowB, breakDetails });
+                    } else {
+                        perfectMatches.push(rowA);
+                    }
+                    mapB.delete(key);
+                });
+
+                const inBOnly = Array.from(mapB.values());
+                return { perfectMatches, matchesWithBreaks, inAOnly, inBOnly };
+            }
+
+            function getComparableAttributes() {
+                return getEffectiveHeaders();
+            }
+
+            function buildCompositeKey(row = {}) {
+                return state.reconKeys.map((key) => row[key] ?? '').join('||');
+            }
+
+            function updateStats() {
+                if (!state.results) return;
+                elements.statPerfect.textContent = state.results.perfectMatches.length;
+                elements.statBreaks.textContent = state.results.matchesWithBreaks.length;
+                elements.statAOnly.textContent = state.results.inAOnly.length;
+                elements.statBOnly.textContent = state.results.inBOnly.length;
+                refreshIcons();
+            }
+
+            function renderResultsTable() {
+                if (!state.results) {
+                    elements.resultsTableContainer.innerHTML = '<p class="text-gray-400">Run reconciliation to see detailed results.</p>';
+                    return;
+                }
+                const tab = state.activeTab;
+                if (tab === 'breaks') {
+                    renderBreaksTable();
+                } else if (tab === 'perfect') {
+                    renderDataTable(state.results.perfectMatches, 'Perfectly matched rows');
+                } else if (tab === 'aOnly') {
+                    renderDataTable(state.results.inAOnly, 'Rows exclusive to Dataset A');
+                } else {
+                    renderDataTable(state.results.inBOnly, 'Rows exclusive to Dataset B');
+                }
+            }
+
+            function renderBreaksTable() {
+                const { matchesWithBreaks } = state.results;
+                if (!matchesWithBreaks.length) {
+                    elements.resultsTableContainer.innerHTML = '<p class="text-emerald-300">No breaks detected. Great job!</p>';
+                    return;
+                }
+                const rows = matchesWithBreaks
+                    .map((entry) =>
+                        entry.breakDetails
+                            .map(
+                                (detail) => `
+                    <tr class="border-b border-gray-800/60">
+                        <td class="px-4 py-3 font-semibold text-white">${entry.key || '(blank key)'}</td>
+                        <td class="px-4 py-3 text-amber-200">${detail.attribute}</td>
+                        <td class="px-4 py-3">
+                            <span class="bg-rose-900/40 text-rose-100 px-2 py-1 rounded">${detail.valA || '∅'}</span>
+                        </td>
+                        <td class="px-4 py-3">
+                            <span class="bg-amber-900/40 text-amber-100 px-2 py-1 rounded">${detail.valB || '∅'}</span>
+                        </td>
+                    </tr>`
+                            )
+                            .join('')
+                    )
+                    .join('');
+                elements.resultsTableContainer.innerHTML = `
+                    <div class="overflow-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="bg-gray-900/60 text-gray-400 text-xs uppercase">
+                                <tr>
+                                    <th class="text-left px-4 py-3">Reconciliation Key</th>
+                                    <th class="text-left px-4 py-3">Attribute with Break</th>
+                                    <th class="text-left px-4 py-3">Dataset A Value</th>
+                                    <th class="text-left px-4 py-3">Dataset B Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rows}</tbody>
+                        </table>
+                    </div>`;
+            }
+
+            function renderDataTable(rows, emptyMessage) {
+                if (!rows.length) {
+                    elements.resultsTableContainer.innerHTML = `<p class="text-gray-400">${emptyMessage} not found.</p>`;
+                    return;
+                }
+                const headers = getEffectiveHeaders();
+                const headerRow = headers.map((header) => `<th class="text-left px-4 py-3">${header}</th>`).join('');
+                const bodyRows = rows
+                    .map((row) => {
+                        const cells = headers
+                            .map((header) => `<td class="px-4 py-2 border-t border-gray-800/60 text-gray-200">${row[header] || '∅'}</td>`)
+                            .join('');
+                        return `<tr>${cells}</tr>`;
+                    })
+                    .join('');
+                elements.resultsTableContainer.innerHTML = `
+                    <div class="overflow-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="bg-gray-900/60 text-gray-400 text-xs uppercase">
+                                <tr>${headerRow}</tr>
+                            </thead>
+                            <tbody>${bodyRows}</tbody>
+                        </table>
+                    </div>`;
+            }
+
+            function updateTabStyles() {
+                tabButtons.forEach((button) => {
+                    if (button.dataset.tab === state.activeTab) {
+                        button.classList.remove('border-gray-600');
+                        button.classList.add('bg-amber-500/20', 'text-amber-200', 'border-amber-400/40');
+                    } else {
+                        button.className = 'tab-button px-4 py-2 rounded-full border border-gray-600';
+                    }
+                });
+            }
+
+            function exportResults(type) {
+                if (!state.results) {
+                    showMessage('Please run reconciliation before exporting.', 'warning');
+                    return;
+                }
+                let rows = [];
+                let filename = `${type}-${Date.now()}.csv`;
+                if (type === 'perfect') {
+                    rows = state.results.perfectMatches;
+                } else if (type === 'breaks') {
+                    rows = state.results.matchesWithBreaks.flatMap((entry) =>
+                        entry.breakDetails.map((detail) => ({
+                            ReconciliationKey: entry.key,
+                            Attribute: detail.attribute,
+                            DatasetA: detail.valA,
+                            DatasetB: detail.valB
+                        }))
+                    );
+                } else if (type === 'aOnly') {
+                    rows = state.results.inAOnly;
+                } else {
+                    rows = state.results.inBOnly;
+                }
+                if (!rows.length) {
+                    showMessage('Nothing to export for this bucket.', 'warning');
+                    return;
+                }
+                const csv = Papa.unparse(rows);
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(link.href);
+            }
+
+            function exportExcelReport() {
+                if (!state.results) {
+                    showMessage('Run reconciliation before exporting the Excel report.', 'warning');
+                    return;
+                }
+                if (!window.XLSX) {
+                    showMessage('Excel export library failed to load.', 'error');
+                    return;
+                }
+                const workbook = XLSX.utils.book_new();
+                const summaryData = [
+                    ['Recon Summary'],
+                    ['Perfect Matches', state.results.perfectMatches.length],
+                    ['Matches with Breaks', state.results.matchesWithBreaks.length],
+                    ['In Dataset A Only', state.results.inAOnly.length],
+                    ['In Dataset B Only', state.results.inBOnly.length]
+                ];
+                const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+                summarySheet['!cols'] = [{ wch: 30 }, { wch: 15 }];
+                const headerStyle = {
+                    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 14 },
+                    fill: { fgColor: { rgb: '1F2937' } },
+                    alignment: { horizontal: 'center' }
+                };
+                const summaryRange = XLSX.utils.decode_range(summarySheet['!ref']);
+                for (let col = summaryRange.s.c; col <= summaryRange.e.c; col++) {
+                    const cell = summarySheet[XLSX.utils.encode_cell({ r: 0, c: col })];
+                    if (cell) cell.s = headerStyle;
+                }
+
+                const detailRows = buildExcelDetailRows();
+                const detailSheet = XLSX.utils.aoa_to_sheet(detailRows);
+                applyExcelStyles(detailSheet, detailRows);
+
+                XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+                XLSX.utils.book_append_sheet(workbook, detailSheet, 'Details');
+                XLSX.writeFile(workbook, `reconciliation-${Date.now()}.xlsx`);
+                showMessage('Formatted Excel report generated.', 'success');
+            }
+
+            function buildExcelDetailRows() {
+                const attributes = getComparableAttributes();
+                const rows = [['Reconciliation Key', ...attributes]];
+                const labelA = datasetLabel(state.datasetA, 'Dataset A');
+                const labelB = datasetLabel(state.datasetB, 'Dataset B');
+                const keySet = new Set(state.reconKeys);
+
+                const addRow = (rowA, rowB, category) => {
+                    const baseRow = rowA || rowB || {};
+                    const key = buildCompositeKey(baseRow) || '(blank key)';
+                    const cells = attributes.map((attr) => {
+                        const valA = rowA ? rowA[attr] ?? '' : '';
+                        const valB = rowB ? rowB[attr] ?? '' : '';
+                        if (keySet.has(attr)) {
+                            return valA || valB || '∅';
+                        }
+                        if (category === 'perfect' || (category === 'break' && valA === valB)) {
+                            return 'TRUE';
+                        }
+                        if (category === 'aOnly') {
+                            return `${labelA}: ${valA || '∅'} | ${labelB}: Not Present`;
+                        }
+                        if (category === 'bOnly') {
+                            return `${labelA}: Not Present | ${labelB}: ${valB || '∅'}`;
+                        }
+                        return `${labelA}: ${valA || '∅'} | ${labelB}: ${valB || '∅'}`;
+                    });
+                    rows.push([key, ...cells]);
+                };
+
+                state.results.perfectMatches.forEach((row) => addRow(row, row, 'perfect'));
+                state.results.matchesWithBreaks.forEach((entry) => addRow(entry.rowA, entry.rowB, 'break'));
+                state.results.inAOnly.forEach((row) => addRow(row, null, 'aOnly'));
+                state.results.inBOnly.forEach((row) => addRow(null, row, 'bOnly'));
+                return rows;
+            }
+
+            function datasetLabel(dataset, fallback) {
+                if (!dataset) return fallback;
+                const sheet = dataset.selectedSheet ? ` - ${dataset.selectedSheet}` : '';
+                return `${dataset.name || fallback}${sheet}`;
+            }
+
+            function applyExcelStyles(sheet, rows) {
+                if (!sheet['!ref']) return;
+                sheet['!cols'] = new Array(rows[0].length).fill({ wch: 30 });
+                const range = XLSX.utils.decode_range(sheet['!ref']);
+                const headerStyle = {
+                    font: { bold: true, color: { rgb: 'FFFFFF' } },
+                    fill: { fgColor: { rgb: '111827' } },
+                    alignment: { horizontal: 'center' }
+                };
+                const keyStyle = {
+                    font: { bold: true, color: { rgb: '93C5FD' } }
+                };
+                const trueStyle = {
+                    font: { bold: true, color: { rgb: '10B981' } }
+                };
+                const diffStyle = {
+                    font: { color: { rgb: 'FBBF24' } }
+                };
+                const missingStyle = {
+                    font: { color: { rgb: 'F87171' } }
+                };
+
+                for (let col = range.s.c; col <= range.e.c; col++) {
+                    const cell = sheet[XLSX.utils.encode_cell({ r: 0, c: col })];
+                    if (cell) cell.s = headerStyle;
+                }
+
+                for (let row = 1; row <= range.e.r; row++) {
+                    for (let col = range.s.c; col <= range.e.c; col++) {
+                        const cellRef = XLSX.utils.encode_cell({ r: row, c: col });
+                        const cell = sheet[cellRef];
+                        if (!cell) continue;
+                        const header = rows[0][col] || '';
+                        if (col === 0 || state.reconKeys.includes(header)) {
+                            cell.s = keyStyle;
+                            continue;
+                        }
+                        if (cell.v === 'TRUE') {
+                            cell.s = trueStyle;
+                        } else if (typeof cell.v === 'string' && cell.v.includes('Not Present')) {
+                            cell.s = missingStyle;
+                        } else if (typeof cell.v === 'string') {
+                            cell.s = diffStyle;
+                        }
+                    }
+                }
+            }
+
+            function showMessage(text, variant = 'info') {
+                const classes = {
+                    info: 'bg-sky-900/40 border-sky-500/40 text-sky-100',
+                    success: 'bg-emerald-900/40 border-emerald-500/40 text-emerald-100',
+                    warning: 'bg-amber-900/40 border-amber-500/40 text-amber-100',
+                    error: 'bg-rose-900/40 border-rose-500/40 text-rose-100'
+                };
+                elements.messageBar.className = `rounded-2xl border px-4 py-3 text-sm font-medium ${classes[variant] || classes.info}`;
+                elements.messageBar.textContent = text;
+                elements.messageBar.classList.remove('hidden');
+                if (messageTimeout) clearTimeout(messageTimeout);
+                messageTimeout = setTimeout(() => {
+                    elements.messageBar.classList.add('hidden');
+                }, 6000);
+            }
+
+            function refreshIcons() {
+                if (window.lucide && window.lucide.createIcons) {
+                    window.lucide.createIcons();
+                }
+            }
+
+            refreshIcons();
+        });
+    </script>
+
+</body>
+</html>
